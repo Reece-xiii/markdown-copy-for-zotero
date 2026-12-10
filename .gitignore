@@ -1,0 +1,24 @@
+# Transient design record; superseded by the spec once it exists (see CLAUDE.md)
+HANDOFF.md
+
+# Claude Code per-machine settings
+.claude/settings.local.json
+
+# Facts that belong to one machine: folder locations, which books the tests use
+CLAUDE.local.md
+
+# Throwaway experiments: environments, model downloads, copies of library PDFs and their output
+experiments/
+
+# The project's own Python environment and Python's caches
+.venv/
+__pycache__/
+*.pyc
+
+# What the install script puts in the project folder: Python, the private
+# environment, the launcher's folder, and downloads while it runs
+/python/
+/python-download/
+/environment/
+/command/
+/download-cache/

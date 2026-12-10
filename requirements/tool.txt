@@ -1,0 +1,9 @@
+# The tool's own packages, needed by every command and by the tests:
+#   python -m pip install -r requirements/tool.txt
+# markdownify turns an EPUB's web pages into Markdown, on BeautifulSoup (the
+# user, 7 December 2026; spec SQ-42). They are the tool's own, not borrowed
+# from the engine: a later engine may not bring them. All pure Python.
+markdownify==1.2.4
+beautifulsoup4==4.15.0
+soupsieve==4.1.4
+typing_extensions==4.16.0

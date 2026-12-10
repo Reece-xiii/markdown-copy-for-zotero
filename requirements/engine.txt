@@ -1,0 +1,11 @@
+# The PDF engine, Marker 1.10.2 with Surya 0.17.1, installed after torch.txt:
+#   python -m pip install -r requirements/engine.txt -c requirements/engine-constraints.txt
+# The constraints file holds every other package at the version of the
+# environment the engine was confirmed in (spec, section E).
+marker-pdf==1.10.2
+surya-ocr==0.17.1
+# Marker allows any 4.x from 4.45.2; Surya 0.17.1 needs 4.56.1 or later.
+transformers==4.57.6
+pdftext==0.6.3
+# Marker 1.10.2 imports six and does not declare it; without it every use fails at start.
+six==1.17.0

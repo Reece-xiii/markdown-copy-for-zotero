@@ -1,0 +1,5 @@
+# Windows' command interpreter misreads labels in a batch file with Unix line
+# ends, so the scripts keep Windows' own wherever they are checked out.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

@@ -1,0 +1,8 @@
+# PyTorch for the PDF engine. Installed first, on its own:
+#   python -m pip install -r requirements/torch.txt
+# It must come from PyTorch's own index: the build on PyPI for Windows has no
+# graphics-card support. This is the CUDA 13.0 build, confirmed with Marker
+# 1.10.2 on the reference machine (an NVIDIA card) on 4 December 2026; another
+# card may need another build (spec, assumption A6). Download: about 1.8 GB.
+--index-url https://download.pytorch.org/whl/cu130
+torch==2.13.0
