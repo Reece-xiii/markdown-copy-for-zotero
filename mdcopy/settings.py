@@ -46,8 +46,6 @@ PERCENT = "%"
 
 # The two words of a setting that is either off or on.
 OFF, ON = "off", "on"
-# The two words of keep pictures: none of them, or every one.
-ALL = "all"
 
 
 @dataclass(frozen=True)
@@ -76,9 +74,10 @@ class Setting:
     # Given a value as typed, gives the value as it is to be written, or
     # None if the setting does not allow it.
     understood: Callable[[str], str | None]
-    # Whether what it allows is a few values, short enough to stand in the
-    # row `mdcopy settings` gives it.
-    few_values: bool = False
+    # Whether what it allows stands in the row `mdcopy settings` gives it,
+    # under "Can be". Only a folder and a web address do not: anything goes
+    # there (the user, 11 December 2026).
+    can_be_listed: bool = True
     # What stands after its value wherever the tool shows it: "%" for a
     # margin, which is shown as "8%". The settings file and a copy's header
     # hold the value alone.
@@ -87,10 +86,6 @@ class Setting:
 
 def _off_or_on(value: str) -> str | None:
     return value.casefold() if value.casefold() in (OFF, ON) else None
-
-
-def _off_or_all(value: str) -> str | None:
-    return value.casefold() if value.casefold() in (OFF, ALL) else None
 
 
 def _a_reading_mode(value: str) -> str | None:
@@ -161,23 +156,22 @@ SETTINGS = (
             "are taken in as they are."
         ),
         understood=_a_folder,
+        can_be_listed=False,
     ),
     Setting(
         "keep_pictures",
         default=OFF,
-        allowed="off, all",
-        few_values=True,
+        allowed="off, on",
         explanation=(
             "Whether the pictures in a file are kept, in a subfolder beside its Markdown copy. "
             "Off leaves a one-line note where each picture was."
         ),
-        understood=_off_or_all,
+        understood=_off_or_on,
     ),
     Setting(
         "mathematics_reading",
         default=OFF,
         allowed="off, on",
-        few_values=True,
         explanation=(
             "Whether formulas inside lines of text are read as mathematics. It acts on pages read "
             "from the image; in balanced mode, a page whose words come from the PDF's own text is "
@@ -190,7 +184,6 @@ SETTINGS = (
         "reading_mode",
         default=FORCED_OCR_ON,
         allowed=f"{FORCED_OCR_ON}, {BALANCED_MODE}",
-        few_values=True,
         explanation=(
             "How the words of a PDF's pages are read. Forced OCR on reads every page from its "
             f"image. Balanced mode: {BALANCED_MODE_EXPLAINED}"
@@ -222,7 +215,6 @@ SETTINGS = (
         "low_video_memory",
         default=OFF,
         allowed="off, on",
-        few_values=True,
         explanation=(
             "On makes the engine read fewer pages at once, for a graphics card with little "
             "memory. It is slower."
@@ -272,6 +264,7 @@ SETTINGS = (
             "to use another."
         ),
         understood=_a_web_address,
+        can_be_listed=False,
     ),
 )
 
@@ -332,7 +325,7 @@ def read_settings(data_folder: Path) -> Settings:
         zotero_address=values["zotero_address"],
         page_batch_size=int(values["page_batch_size"]),
         minutes_before_a_skip=int(values["minutes_before_a_skip"]),
-        keep_pictures=values["keep_pictures"] == ALL,
+        keep_pictures=values["keep_pictures"] == ON,
         mathematics_reading=values["mathematics_reading"] == ON,
         reading_mode=values["reading_mode"],
         low_video_memory=values["low_video_memory"] == ON,
@@ -354,14 +347,14 @@ def listing_of_the_settings(data_folder: Path) -> str:
         for name, value in _values_in_force(data_folder).items()
     }
     name_column = max(len(name) for name in SETTING_NAMES) + 3
-    value_column = max(len(values[setting.name]) for setting in SETTINGS if setting.few_values) + 3
+    value_column = max(len(values[setting.name]) for setting in SETTINGS if setting.can_be_listed) + 3
     lines = [
         f"Settings file: {settings_file(data_folder)}",
         "",
         f"{'Setting':<{name_column}}{'Value':<{value_column}}Can be",
     ]
     for setting in SETTINGS:
-        can_be = setting.allowed if setting.few_values else ""
+        can_be = setting.allowed if setting.can_be_listed else ""
         row = f"{setting.name:<{name_column}}{values[setting.name]:<{value_column}}{can_be}"
         lines.append(row.rstrip())
     lines += [

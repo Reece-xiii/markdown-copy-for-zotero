@@ -604,7 +604,7 @@ class WhereAPictureStood(EpubTest):
 class PicturesKeptFromAnEpub(EpubTest):
     def test_each_is_saved_in_the_copys_subfolder_and_linked_at_its_place(self):
         self.write_settings(
-            library_folder=self.library_folder, zotero_address=self.zotero.address, keep_pictures="all"
+            library_folder=self.library_folder, zotero_address=self.zotero.address, keep_pictures="on"
         )
         self.convert_the_epub(
             [
@@ -860,7 +860,7 @@ class TheHeaderOfAnEpubCopy(EpubTest):
             zotero_address=self.zotero.address,
             mathematics_reading="on",
             low_video_memory="on",
-            keep_pictures="all",
+            keep_pictures="on",
         )
         self.convert_the_epub([("one.xhtml", "<p>Twice a day.</p>")])
 
@@ -882,7 +882,7 @@ class TheHeaderOfAnEpubCopy(EpubTest):
             "pages_read_from_pdf_text",
         ):
             self.assertIsNone(header[field], field)
-        self.assertEqual(header["keep_pictures"], "all")
+        self.assertEqual(header["keep_pictures"], "on")
         line = next(
             line for line in self.index() if line["zotero_attachment_key"] == made_up.PILOT_EPUB_KEY
         )

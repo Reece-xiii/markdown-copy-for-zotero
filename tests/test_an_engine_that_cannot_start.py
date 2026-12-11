@@ -25,7 +25,7 @@ class AnEngineThatBreaksWhenAskedAboutItself(CommandTest):
         )
         # It stands apart from what was printed before it.
         self.assertTrue(
-            report.output.endswith("  To change one: mdcopy settings <name> <value>\n\n"),
+            report.output.endswith("  margin_bottom         0%\n\n"),
             report.output,
         )
         self.assertNotIn("Traceback", report.text)

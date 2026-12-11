@@ -35,7 +35,6 @@ class WhatIsShownBeforeARun(CommandTest):
             "  margin_sides          8%\n"
             "  margin_top            0%\n"
             "  margin_bottom         0%\n"
-            "  To change one: mdcopy settings <name> <value>\n"
             "\n",
         )
 
@@ -45,7 +44,7 @@ class WhatIsShownBeforeARun(CommandTest):
             zotero_address=self.zotero.address,
             reading_mode="balanced mode",
             mathematics_reading="on",
-            keep_pictures="all",
+            keep_pictures="on",
             page_batch_size=40,
             low_video_memory="on",
             margin_sides=5,
@@ -59,7 +58,7 @@ class WhatIsShownBeforeARun(CommandTest):
             "Settings for this run:\n"
             "  reading_mode          balanced mode\n"
             "  mathematics_reading   on\n"
-            "  keep_pictures         all\n"
+            "  keep_pictures         on\n"
             "  page_batch_size       40\n"
             "  low_video_memory      on\n"
             "  margin_sides          5%\n"
@@ -81,10 +80,10 @@ class WhatIsShownBeforeARun(CommandTest):
             margin_bottom=10,
         )
 
-        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, "--keep-pictures", "all")
+        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, "--keep-pictures", "on")
 
         _, _, rows = report.output.partition("Settings for this run:\n")
-        rows, _, _ = rows.partition("  To change one")
+        rows, _, _ = rows.partition("\n\n")
         shown = {}
         for row in rows.splitlines():
             name, value = row.split(maxsplit=1)
@@ -104,20 +103,20 @@ class WhatIsShownBeforeARun(CommandTest):
             "--mathematics-reading",
             "on",
             "--keep-pictures",
-            "all",
+            "on",
         )
 
         self.assertIn(
             "  reading_mode          forced OCR on\n"
             "  mathematics_reading   on (this run only)\n"
-            "  keep_pictures         all (this run only)\n"
+            "  keep_pictures         on (this run only)\n"
             "  page_batch_size       100\n",
             report.output,
         )
         # And the copy is made with what was shown.
         header, _ = self.header_and_body(self.copy_of(made_up.ALMANAC_ATTACHMENT_KEY))
         self.assertEqual(header["mathematics_reading"], "on")
-        self.assertEqual(header["keep_pictures"], "all")
+        self.assertEqual(header["keep_pictures"], "on")
 
     def test_a_run_of_e_books_only_shows_the_one_setting_that_holds_for_them(self):
         # The other four say how a PDF is read; an EPUB's header has none of them.
@@ -131,7 +130,7 @@ class WhatIsShownBeforeARun(CommandTest):
             f"Library folder: {self.library_folder}\n"
             "Settings for this run:\n"
             "  keep_pictures   off\n"
-            "  To change one: mdcopy settings <name> <value>\n",
+            "\n",
             report.output,
         )
 
@@ -151,9 +150,7 @@ class TheQuestionBeforeARun(CommandTest):
         asked, _, done = report.output.partition("File 1 of 1")
         # A part of its own, under the settings. Enter means yes: "[Y/n]".
         self.assertTrue(
-            asked.endswith(
-                "  To change one: mdcopy settings <name> <value>\n\nGo on? [Y/n] \n\n"
-            ),
+            asked.endswith("  margin_bottom         0%\n\nGo on? [Y/n] \n\n"),
             asked,
         )
         self.assertIn("1 converted.\n", done)
@@ -174,8 +171,13 @@ class TheQuestionBeforeARun(CommandTest):
             with self.subTest(typed=answer):
                 report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, typed=answer)
 
+                # Then what `mdcopy settings` shows, for a setting to be
+                # changed before the next try (the user, 11 December 2026).
                 self.assertTrue(
-                    report.output.endswith(f"Go on? [Y/n] {answer}Nothing was converted.\n"),
+                    report.output.endswith(
+                        f"Go on? [Y/n] {answer}Nothing was converted.\n\n"
+                        + self.mdcopy("settings").output
+                    ),
                     report.output,
                 )
                 self.assertEqual(report.errors, "")
@@ -185,12 +187,29 @@ class TheQuestionBeforeARun(CommandTest):
                 # The tool has no note of the file as chosen and not converted.
                 self.assertEqual(self.mdcopy("status").output, before)
 
-    def test_an_answer_that_is_neither_yes_nor_no_is_no(self):
-        # Nothing is started on a guess.
-        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, typed="maybe\n")
+    def test_an_answer_that_is_neither_yes_nor_no_is_asked_again(self):
+        # Nothing is started on a guess (the user, 11 December 2026).
+        report = self.mdcopy(
+            "convert",
+            made_up.ALMANAC_CITATION_KEY,
+            typed="mdcopy settings keep_pictures on\nn\n",
+        )
 
-        self.assertIn("Nothing was converted.", report.output)
+        self.assertIn(
+            "Go on? [Y/n] mdcopy settings keep_pictures on\n"
+            "Answer y or n.\n"
+            "Go on? [Y/n] n\n"
+            "Nothing was converted.\n",
+            report.output,
+        )
         self.assertEqual(self.copies(), [])
+
+    def test_asked_again_enter_still_means_yes(self):
+        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, typed="maybe\n\n")
+
+        self.assertIn("Answer y or n.\nGo on? [Y/n] \n", report.output)
+        self.assertEqual(report.exit_code, 0, report.text)
+        self.copy_of(made_up.ALMANAC_ATTACHMENT_KEY)
 
     def test_a_window_closed_at_the_question_is_no_yes(self):
         # Nothing typed, not even Enter: reading the keyboard finds its end.
@@ -218,9 +237,7 @@ class TheQuestionBeforeARun(CommandTest):
             "convert", made_up.PILOT_CITATION_KEY, "--retry-failures", typed="n\n"
         )
 
-        self.assertTrue(
-            report.output.endswith("Go on? [Y/n] n\nNothing was converted.\n"), report.output
-        )
+        self.assertIn("Go on? [Y/n] n\nNothing was converted.\n\nSettings file: ", report.output)
 
 
 class YesGivenBeforehand(CommandTest):
@@ -255,7 +272,7 @@ class YesGivenBeforehand(CommandTest):
         report = self.mdcopy("convert", "--help")
 
         self.assertIn("--yes ", report.output)
-        self.assertIn("asks whether to go on", " ".join(report.output.split()))
+        self.assertIn("go on without asking", " ".join(report.output.split()))
 
 
 class ARunThatCannotAsk(CommandTest):
@@ -284,7 +301,7 @@ class ARunThatCannotAsk(CommandTest):
         self.assert_it_stopped_before_anything_was_changed(report)
         # What it would have done is shown first, and the stop stands apart from it.
         self.assertTrue(
-            report.output.endswith("  To change one: mdcopy settings <name> <value>\n\n"),
+            report.output.endswith("  margin_bottom         0%\n\n"),
             report.output,
         )
 

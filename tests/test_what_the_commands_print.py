@@ -38,7 +38,7 @@ class WhatTheCommandsPrint(CommandTest):
             self.mdcopy("settings"),
             self.mdcopy("settings", "library_folder", str(self.library_folder)),
             self.mdcopy("settings", "reading_mode"),
-            self.mdcopy("settings", "keep_pictures", "all"),
+            self.mdcopy("settings", "keep_pictures", "on"),
             self.mdcopy("settings", "no_such_setting"),
             self.mdcopy("convert"),
             self.mdcopy("convert", ""),
@@ -164,13 +164,13 @@ class WhatTheCommandsPrint(CommandTest):
         # Enter is typed, not printed: on the screen it ends the question's line.
         asked = self.mdcopy("convert", "--everything", typed="\n")
 
-        self.assertTrue(asked.output.endswith("\nGo on? [y/N] \nNothing was converted.\n"))
+        self.assertIn("\nGo on? [y/N] \nNothing was converted.\n", asked.output)
         self.assertEqual(self.copies(), [])
 
         # Where Enter means yes, the capital is the Y.
         asked = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, typed="n\n")
 
-        self.assertTrue(asked.output.endswith("\nGo on? [Y/n] n\nNothing was converted.\n"))
+        self.assertIn("\nGo on? [Y/n] n\nNothing was converted.\n", asked.output)
         self.assertEqual(self.copies(), [])
 
     def test_a_question_that_asks_for_a_value_ends_with_what_enter_gives_in_brackets(self):

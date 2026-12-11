@@ -89,7 +89,7 @@ class ABookInterruptedHalfway(CommandTest):
         self.assertEqual(self.batches_asked_for(), [(1, 150), (151, 251)])
 
     def test_retried_with_another_value_for_one_run_the_book_is_read_again_from_page_1(self):
-        for option, value in (("--mathematics-reading", "on"), ("--keep-pictures", "all")):
+        for option, value in (("--mathematics-reading", "on"), ("--keep-pictures", "on")):
             with self.subTest(option=option):
                 report = self.mdcopy("convert", made_up.FOG_CITATION_KEY, option, value)
 
@@ -106,7 +106,7 @@ class ABookInterruptedHalfway(CommandTest):
     def test_retried_after_a_change_of_setting_the_book_is_read_again_from_page_1(self):
         for name, value in (
             ("mathematics_reading", "on"),
-            ("keep_pictures", "all"),
+            ("keep_pictures", "on"),
             ("low_video_memory", "on"),
             # Ticket 18: a long book interrupted while read with forced OCR on
             # and retried in Balanced mode is read again from page 1.

@@ -44,6 +44,21 @@ class AComputerWithoutAGraphicsCard(CommandTest):
                 self.assertEqual(report.exit_code, 0)
                 self.assertEqual(self.attachments_copied(), set())
 
+    def test_an_answer_that_is_neither_yes_nor_no_is_asked_again(self):
+        report = self.mdcopy("convert", made_up.FOG_CITATION_KEY, typed="\nmaybe\nn\n")
+
+        # And after its n the settings are not shown: that is for "Go on?"
+        # alone (the user, 11 December 2026).
+        self.assertTrue(
+            report.output.endswith(
+                "Go on without a graphics card? [y/N] maybe\n"
+                "Answer y or n.\n"
+                "Go on without a graphics card? [y/N] n\n"
+                "Nothing was converted.\n"
+            ),
+            report.output,
+        )
+
     def test_the_user_says_yes_and_the_run_goes_on(self):
         report = self.mdcopy("convert", made_up.FOG_CITATION_KEY, typed="\nyes\n")
 

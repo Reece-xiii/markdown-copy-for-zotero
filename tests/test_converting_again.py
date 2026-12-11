@@ -220,9 +220,17 @@ class RedoingEveryCopyInASelection(ConvertingAgainTest):
             for log in (self.data_folder / "logs").glob("convert *.log")
         ]
         self.assertEqual(
-            sum("citation key" in line and "and convert every copy again" in line for line in asked),
+            sum("citation key" in line and "and convert every Markdown copy again" in line for line in asked),
             1,
         )
+
+    def test_the_log_names_the_other_two_options_in_the_users_words(self):
+        self.mdcopy("convert", made_up.FOG_CITATION_KEY, "--redo-stale", "--overwrite-hand-edited")
+
+        asked = self.latest_log().read_text(encoding="utf-8").split("\n")[0]
+        # The user's words, 11 December 2026.
+        self.assertIn("convert the stale Markdown copies again", asked)
+        self.assertIn("overwrite hand-edited Markdown copies", asked)
 
     def test_the_help_for_convert_names_the_three_options(self):
         report = self.mdcopy("convert", "--help")

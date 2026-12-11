@@ -49,7 +49,7 @@ class APictureKept(PictureTest):
         _, body = self.convert(
             [PageResult(physical_page=1, body="Fog Bells"), a_page_with_a_picture(2)],
             "--keep-pictures",
-            "all",
+            "on",
         )
 
         copy = self.copy_of(made_up.FOG_ATTACHMENT_KEY)
@@ -69,11 +69,11 @@ class APictureKept(PictureTest):
         self.engine.pages_by_pdf[made_up.FOG_PDF] = pages
         # Ctrl+C in the second batch: the first, with the picture, is kept.
         self.engine.will_raise_on_page[made_up.FOG_PDF] = (150, KeyboardInterrupt())
-        self.mdcopy("convert", made_up.FOG_CITATION_KEY, "--keep-pictures", "all")
+        self.mdcopy("convert", made_up.FOG_CITATION_KEY, "--keep-pictures", "on")
         del self.engine.will_raise_on_page[made_up.FOG_PDF]
         self.engine.asked.clear()
 
-        report = self.mdcopy("convert", made_up.FOG_CITATION_KEY, "--keep-pictures", "all")
+        report = self.mdcopy("convert", made_up.FOG_CITATION_KEY, "--keep-pictures", "on")
 
         self.assertEqual(report.exit_code, 0, report.text)
         # The first batch, which holds page 2, was not read again.
@@ -83,18 +83,18 @@ class APictureKept(PictureTest):
 
     def test_from_the_setting(self):
         self.write_settings(
-            library_folder=self.library_folder, zotero_address=self.zotero.address, keep_pictures="all"
+            library_folder=self.library_folder, zotero_address=self.zotero.address, keep_pictures="on"
         )
 
         header, body = self.convert([a_page_with_a_picture(1)])
 
-        self.assertEqual(header["keep_pictures"], "all")
+        self.assertEqual(header["keep_pictures"], "on")
         self.assertIn("![Picture on physical page 1](<", body)
 
 
 class PicturesOfACopyMadeAgain(PictureTest):
     def test_without_pictures_the_subfolder_goes(self):
-        self.convert([a_page_with_a_picture(1)], "--keep-pictures", "all")
+        self.convert([a_page_with_a_picture(1)], "--keep-pictures", "on")
         subfolder = self.copy_of(made_up.FOG_ATTACHMENT_KEY).with_suffix("")
         self.assertTrue(subfolder.is_dir())
 
@@ -105,17 +105,17 @@ class PicturesOfACopyMadeAgain(PictureTest):
         self.assert_the_library_folder_holds_only_what_belongs_there()
 
     def test_with_other_pictures_only_those_are_in_the_subfolder(self):
-        self.convert([a_page_with_a_picture(1), PageResult(2, "")], "--keep-pictures", "all")
+        self.convert([a_page_with_a_picture(1), PageResult(2, "")], "--keep-pictures", "on")
 
         self.convert(
-            [PageResult(1, "The bay."), a_page_with_a_picture(2)], "--redo", "--keep-pictures", "all"
+            [PageResult(1, "The bay."), a_page_with_a_picture(2)], "--redo", "--keep-pictures", "on"
         )
 
         subfolder = self.copy_of(made_up.FOG_ATTACHMENT_KEY).with_suffix("")
         self.assertEqual([file.name for file in subfolder.iterdir()], ["page-2-picture-1.jpeg"])
 
     def test_a_file_the_user_put_in_the_subfolder_is_left_alone_and_so_is_the_subfolder(self):
-        self.convert([a_page_with_a_picture(1)], "--keep-pictures", "all")
+        self.convert([a_page_with_a_picture(1)], "--keep-pictures", "on")
         subfolder = self.copy_of(made_up.FOG_ATTACHMENT_KEY).with_suffix("")
         (subfolder / "my sketch of the bay.png").write_bytes(b"the user's own")
         (subfolder / "picture-1.png").write_bytes(b"named as an EPUB's picture is")
@@ -126,7 +126,7 @@ class PicturesOfACopyMadeAgain(PictureTest):
         self.assertEqual([file.name for file in subfolder.iterdir()], ["my sketch of the bay.png"])
 
     def test_a_copy_edited_while_the_run_is_going_keeps_its_pictures(self):
-        self.convert([a_page_with_a_picture(1)], "--keep-pictures", "all")
+        self.convert([a_page_with_a_picture(1)], "--keep-pictures", "on")
         copy = self.copy_of(made_up.FOG_ATTACHMENT_KEY)
         self.engine.pages_by_pdf[made_up.FOG_PDF] = [PageResult(1, "The bay.")]
         read_pages = self.engine.read_pages
@@ -153,7 +153,7 @@ class TwoPicturesOnAPage(PictureTest):
             pictures=(Picture(1, CHART, "jpeg"), Picture(2, ROSE, "png"), Picture(3)),
         )
 
-        _, body = self.convert([PageResult(1, ""), PageResult(2, ""), page], "--keep-pictures", "all")
+        _, body = self.convert([PageResult(1, ""), PageResult(2, ""), page], "--keep-pictures", "on")
 
         subfolder = self.copy_of(made_up.FOG_ATTACHMENT_KEY).with_suffix("")
         self.assertEqual((subfolder / "page-3-picture-1.jpeg").read_bytes(), CHART)

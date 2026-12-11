@@ -31,7 +31,6 @@ class ConvertOneItemByCitationKey(CommandTest):
             "  margin_sides          8%\n"
             "  margin_top            0%\n"
             "  margin_bottom         0%\n"
-            "  To change one: mdcopy settings <name> <value>\n"
             "\n"
             f"File 1 of 1: {copy.stem}\n"
             "  reading pages: 1 of 3\n"
@@ -142,7 +141,7 @@ class ConvertWhenTheRequestCannotBeMet(CommandTest):
         report = self.mdcopy("convert", "nobody1999")
 
         self.assert_stopped_with_a_plain_message(
-            report, 'No item in Zotero has the citation key "nobody1999".'
+            report, 'No item in Zotero has the citation key "nobody1999".\nNothing was converted.\n'
         )
 
     def test_an_empty_citation_key_is_refused_before_zotero_is_asked(self):
@@ -155,17 +154,21 @@ class ConvertWhenTheRequestCannotBeMet(CommandTest):
         )
         self.assert_zotero_was_not_asked()
 
-    def test_convert_with_nothing_after_it_is_told_the_four_ways_of_choosing(self):
+    def test_convert_with_nothing_after_it_is_told_the_ways_of_choosing(self):
         report = self.mdcopy("convert")
 
         self.assert_stopped_with_a_plain_message(report)
+        # The ways can be mixed, and the last line shows it (the user, 11 December 2026).
         self.assertEqual(
             report.errors,
-            "Say what to convert, in one of four ways:\n"
+            "Say what to convert:\n"
             "  mdcopy convert <citation-key>\n"
             '  mdcopy convert --collection "<name>"\n'
             '  mdcopy convert --tag "<tag>"\n'
             "  mdcopy convert --everything\n"
+            '  mdcopy convert <citation-key> --collection "<name>" --tag "<tag>"\n'
+            "    converts all of these in one run\n"
+            "    an item chosen twice is converted once\n"
             "  To see every option: mdcopy convert --help\n",
         )
 
@@ -201,7 +204,11 @@ class ConvertWhenTheRequestCannotBeMet(CommandTest):
         report = self.mdcopy("--help")
 
         self.assertEqual(report.exit_code, 0)
-        self.assertIn("convert", report.output)
+        # The user's words, 11 December 2026.
+        self.assertIn(
+            "convert the PDFs and EPUBs you choose: by citation key, collection, tag, or everything",
+            " ".join(report.output.split()),
+        )
 
     def test_an_item_with_no_pdf_or_epub_gives_a_plain_message_and_writes_nothing(self):
         report = self.mdcopy("convert", made_up.FERRY_CITATION_KEY)

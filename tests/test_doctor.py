@@ -241,7 +241,7 @@ class TheSettingsFile(DoctorTest):
 
     def test_a_setting_on_two_lines_says_which_and_what_to_do(self):
         self.settings_file.write_text(
-            "page_batch_size = 50\nkeep_pictures = all\npage_batch_size = 80\n", encoding="utf-8"
+            "page_batch_size = 50\nkeep_pictures = on\npage_batch_size = 80\n", encoding="utf-8"
         )
 
         report = self.mdcopy("doctor")

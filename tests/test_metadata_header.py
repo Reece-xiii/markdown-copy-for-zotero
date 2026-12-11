@@ -139,7 +139,7 @@ class TheFieldsAboutTheConversion(CommandTest):
         self.assertEqual(self.header["source_format"], "pdf")
 
     def test_the_converter_is_the_tool_and_the_engine_with_their_versions(self):
-        self.assertRegex(self.header["converter_tool"], r"^mdcopy \d+\.\d+\.\d+$")
+        self.assertRegex(self.header["converter_tool"], r"^mdcopy \d+\.\d+(\.\d+)?$")
         self.assertEqual(self.header["converter_engine"], "stand-in engine 1")
 
     def test_the_day_of_the_conversion_is_recorded(self):

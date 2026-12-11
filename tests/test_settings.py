@@ -42,15 +42,15 @@ class ListingTheSettings(CommandTest):
             "\n"
             "Setting                 Value           Can be\n"
             f"library_folder          {self.library_folder}\n"
-            "keep_pictures           off             off, all\n"
+            "keep_pictures           off             off, on\n"
             "mathematics_reading     off             off, on\n"
             "reading_mode            forced OCR on   forced OCR on, balanced mode\n"
-            "page_batch_size         50\n"
-            "minutes_before_a_skip   15\n"
+            "page_batch_size         50              a whole number of pages, 1 or more\n"
+            "minutes_before_a_skip   15              a whole number of minutes, 5 or more\n"
             "low_video_memory        off             off, on\n"
-            "margin_sides            8%\n"
-            "margin_top              0%\n"
-            "margin_bottom           0%\n"
+            "margin_sides            8%              a whole number from 0% to 25%\n"
+            "margin_top              0%              a whole number from 0% to 25%\n"
+            "margin_bottom           0%              a whole number from 0% to 25%\n"
             f"zotero_address          {self.zotero.address}\n"
             "\n"
             "  To see what a setting does: mdcopy settings <name>\n"
@@ -128,9 +128,9 @@ class OneSettingExplained(CommandTest):
                 )
 
     def test_the_value_shown_is_the_one_in_force(self):
-        self.mdcopy("settings", "keep_pictures", "all")
+        self.mdcopy("settings", "keep_pictures", "on")
 
-        self.assertTrue(self.explained("keep_pictures").startswith("keep_pictures = all "))
+        self.assertTrue(self.explained("keep_pictures").startswith("keep_pictures = on "))
 
     def test_a_name_it_does_not_know_is_refused_and_told_where_the_settings_are(self):
         report = self.mdcopy("settings", "maths")
@@ -215,6 +215,21 @@ class ListingWithOrWithoutAFile(CommandTest):
         )
         self.assertEqual(report.output, "")
 
+    def test_keep_pictures_all_is_no_value_of_it(self):
+        # "all" was the wrong name for "on", and nothing reads it (the user,
+        # 11 December 2026): a file that still says it is a line the tool
+        # cannot use, like any other.
+        self.settings_file.write_text(
+            f"library_folder = {self.library_folder}\nkeep_pictures = all\n", encoding="utf-8"
+        )
+
+        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY)
+
+        self.assertNotEqual(report.exit_code, 0)
+        self.assertIn("  Line 2: keep_pictures = all\n", report.errors)
+        self.assertIn("it can be: off, on\n", report.errors)
+        self.assertEqual(self.engine.asked, [])
+
 
 class ChangingASetting(CommandTest):
     def test_a_name_and_a_value_change_that_one_setting_and_leave_the_other_lines_as_they_were(self):
@@ -248,7 +263,7 @@ class ChangingASetting(CommandTest):
 
     def test_each_setting_can_be_changed(self):
         for name, value in (
-            ("keep_pictures", "all"),
+            ("keep_pictures", "on"),
             ("mathematics_reading", "on"),
             ("reading_mode", "balanced mode"),
             ("page_batch_size", "40"),
@@ -279,7 +294,7 @@ class ChangingASetting(CommandTest):
                 self.assertIn(
                     "margin_sides = 5\n", self.settings_file.read_text(encoding="utf-8")
                 )
-                self.assertIn("margin_sides            5%\n", self.mdcopy("settings").output)
+                self.assertIn("margin_sides            5%              a whole number from 0% to 25%\n", self.mdcopy("settings").output)
                 self.assertTrue(
                     self.mdcopy("settings", "margin_sides").output.startswith("margin_sides = 5%\n")
                 )
@@ -289,7 +304,7 @@ class ChangingASetting(CommandTest):
         before = self.settings_file.read_bytes()
         for name, value, allowed in (
             ("mathematics_reading", "yes", "off, on"),
-            ("keep_pictures", "on", "off, all"),
+            ("keep_pictures", "all", "off, on"),
             ("low_video_memory", "maybe", "off, on"),
             ("page_batch_size", "0", "a whole number of pages, 1 or more"),
             ("minutes_before_a_skip", "ten", "a whole number of minutes, 5 or more"),
@@ -372,9 +387,9 @@ class ChangingASetting(CommandTest):
     def test_without_a_settings_file_a_change_makes_one(self):
         self.settings_file.unlink()
 
-        self.mdcopy("settings", "keep_pictures", "all")
+        self.mdcopy("settings", "keep_pictures", "on")
 
-        self.assertEqual(self.settings_file.read_text(encoding="utf-8"), "keep_pictures = all\n")
+        self.assertEqual(self.settings_file.read_text(encoding="utf-8"), "keep_pictures = on\n")
 
     def test_it_works_with_zotero_closed(self):
         self.write_settings(
@@ -405,7 +420,7 @@ class ACopyAlreadyMade(CommandTest):
 
     def test_after_any_change_of_setting_convert_reports_it_up_to_date_and_leaves_it_alone(self):
         for name, value in (
-            ("keep_pictures", "all"),
+            ("keep_pictures", "on"),
             ("mathematics_reading", "on"),
             ("page_batch_size", "2"),
             ("minutes_before_a_skip", "30"),
@@ -467,7 +482,7 @@ class HowACopyWasMade(CommandTest):
 
     def test_a_copy_made_after_a_change_of_setting_records_the_values_in_force(self):
         self.mdcopy("settings", "mathematics_reading", "on")
-        self.mdcopy("settings", "keep_pictures", "all")
+        self.mdcopy("settings", "keep_pictures", "on")
         self.mdcopy("settings", "page_batch_size", "40")
         self.mdcopy("settings", "low_video_memory", "on")
         self.mdcopy("settings", "margin_sides", "5")
@@ -478,7 +493,7 @@ class HowACopyWasMade(CommandTest):
 
         header = self.header_of(made_up.ALMANAC_ATTACHMENT_KEY)
         self.assertEqual(header["mathematics_reading"], "on")
-        self.assertEqual(header["keep_pictures"], "all")
+        self.assertEqual(header["keep_pictures"], "on")
         self.assertEqual(header["page_batch_size"], 40)
         self.assertEqual(header["low_video_memory"], "on")
         self.assertEqual(header["margin_sides"], 5)
@@ -511,17 +526,17 @@ class ValuesForOneRun(CommandTest):
     def test_pictures_given_for_one_run_reach_the_engine_and_the_header(self):
         before = self.settings_file.read_bytes()
 
-        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, "--keep-pictures", "all")
+        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, "--keep-pictures", "on")
 
         self.assertEqual(report.exit_code, 0, report.text)
         self.assertEqual([asked.how.keep_pictures for asked in self.engine.asked], [True])
         header, _ = self.header_and_body(self.copy_of(made_up.ALMANAC_ATTACHMENT_KEY))
-        self.assertEqual(header["keep_pictures"], "all")
+        self.assertEqual(header["keep_pictures"], "on")
         self.assertEqual(self.settings_file.read_bytes(), before)
 
     def test_a_value_for_one_run_takes_the_place_of_the_setting_for_that_run_only(self):
         self.mdcopy("settings", "mathematics_reading", "on")
-        self.mdcopy("settings", "keep_pictures", "all")
+        self.mdcopy("settings", "keep_pictures", "on")
 
         self.mdcopy(
             "convert",
@@ -553,7 +568,7 @@ class ValuesForOneRun(CommandTest):
         )
 
     def test_capital_letters_do_not_count_in_a_value_for_one_run(self):
-        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, "--keep-pictures", "All")
+        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, "--keep-pictures", "On")
 
         self.assertEqual(report.exit_code, 0, report.text)
         self.assertEqual([asked.how.keep_pictures for asked in self.engine.asked], [True])
@@ -581,11 +596,11 @@ class ValuesForOneRun(CommandTest):
             "--mathematics-reading",
             "on",
             "--keep-pictures",
-            "all",
+            "on",
         )
 
         (log,) = (self.data_folder / "logs").glob("*.log")
         self.assertIn(
-            "and mathematics reading on for this run, and keep pictures all for this run",
+            "and mathematics reading on for this run, and keep pictures on for this run",
             log.read_text(encoding="utf-8"),
         )

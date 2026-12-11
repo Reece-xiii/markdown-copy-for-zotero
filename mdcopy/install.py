@@ -456,7 +456,7 @@ def _users_path() -> str:
 
 def _ask(found: _Found) -> _Answers:
     _step(3, "Three questions")
-    _say("Enter alone takes the answer in brackets; of y and n, the capital one.")
+    _say("Press Enter to accept the default, shown in brackets or as a capital letter.")
     _say()
     return _Answers(
         build=_ask_about_the_card(found),
@@ -512,7 +512,7 @@ def _yes_or_no(question: str, default: bool) -> bool:
         answer = wording.answer_to_yes_or_no(typed, enter_means_yes=default)
         if answer is not None:
             return answer
-        _say(what_to_do("answer", "type y for yes or n for no"))
+        _say(wording.ANSWER_Y_OR_N)
 
 
 def _read(prompt: str) -> str:
@@ -769,7 +769,6 @@ def _make_the_command(folders: _Folders, answers: _Answers) -> None:
         if after != before:
             _say(f"Taken off your path: {folder}")
         _say(f"The command is in: {folder}")
-        _say(what_to_do("use it", f"type its whole path, \"{folders.command / 'mdcopy'}\""))
 
 
 def _set_users_path(path: str) -> None:
@@ -901,33 +900,35 @@ def _size(size: int) -> str:
 
 
 def _say_what_next(folders: _Folders, answers: _Answers, model_files_in_place: bool) -> None:
-    command = "mdcopy" if answers.on_the_path else f"\"{folders.command / 'mdcopy'}\""
     print("\nInstalled.", flush=True)
     _say()
     _say("Next:")
-    # This window's own path is the one it was opened with (`PATH`, which
-    # the script has from the window it runs in).
-    # Where the commands already work in this window, there is nothing to
-    # open: the steps are the two commands alone (the user, 10 December 2026).
     first = 1
-    if a_new_window_is_needed(
-        answers.on_the_path, os.environ.get("PATH", ""), str(folders.command)
-    ):
-        _say("1. Open a new terminal window. mdcopy does not work in this one yet.")
+    if answers.on_the_path:
+        command = "mdcopy"
+        # This window's own path is the one it was opened with (`PATH`, which
+        # the script has from the window it runs in). Where the commands
+        # already work in this window, there is nothing to open: the steps
+        # are the two commands alone (the user, 10 December 2026).
+        if a_new_window_is_needed(
+            answers.on_the_path, os.environ.get("PATH", ""), str(folders.command)
+        ):
+            _say("1. Open a new terminal window. mdcopy does not work in this one yet.")
+            first = 2
+    else:
+        # Not on the path: into the launcher's folder first. PowerShell
+        # refuses a command typed as a whole path in quotation marks, and
+        # both shells take these two (ticket 20; the user, 11 December 2026).
+        # `cd` does not change the drive in Command Prompt; the user kept it.
+        command = ".\\mdcopy"
+        _say(f'1. cd "{folders.command}"')
         first = 2
-    # Two commands, each with what it does: beside it, or under it where the
-    # command is typed by its whole path and fills the line.
+    # Two commands, each with what it does beside it.
     check = f"{first}. {command} doctor"
     convert = f"{first + 1}. {command} convert <citation-key>"
-    if answers.on_the_path:
-        column = len(convert) + 3
-        _say(f"{check:<{column}}checks that everything is ready")
-        _say(f"{convert:<{column}}converts one item")
-    else:
-        _say(check)
-        _say("   checks that everything is ready")
-        _say(convert)
-        _say("   converts one item")
+    column = len(convert) + 3
+    _say(f"{check:<{column}}checks that everything is ready")
+    _say(f"{convert:<{column}}converts one item")
     if not model_files_in_place:
         _say("   The first PDF waits while the engine fetches what it still needs.")
 

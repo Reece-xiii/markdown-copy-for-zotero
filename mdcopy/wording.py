@@ -110,6 +110,11 @@ def answer_to_yes_or_no(typed: str, *, enter_means_yes: bool) -> bool | None:
     return None
 
 
+# What an answer that is neither yes nor no is told, before the same question
+# again: in `convert` and in the install script alike (the user, 11 December 2026).
+ANSWER_Y_OR_N = "Answer y or n."
+
+
 def for_a_value(question: str, on_enter: object) -> str:
     """A question that asks for a value, as it is put: "Library folder? [C:\\...] "."""
     return f"{question} [{on_enter}] "

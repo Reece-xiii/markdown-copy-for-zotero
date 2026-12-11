@@ -26,7 +26,7 @@ from mdcopy.engine import (
     ReadFrom,
     ReadingSettings,
 )
-from mdcopy.settings import ALL, OFF, ON
+from mdcopy.settings import OFF, ON
 from mdcopy.zotero import Attachment
 
 # The folder's own files. Their names begin with an underscore, which no copy's does.
@@ -527,7 +527,7 @@ def header_fields(
         # settings only keep pictures applies to it; the others are `null`.
         "reading_mode": None if epub else _reading_mode_as_written(read_with.reading_mode),
         "mathematics_reading": None if epub else ON if read_with.mathematics_reading else OFF,
-        "keep_pictures": ALL if read_with.keep_pictures else OFF,
+        "keep_pictures": ON if read_with.keep_pictures else OFF,
         "page_batch_size": None if epub else page_batch_size,
         "low_video_memory": None if epub else ON if read_with.low_video_memory else OFF,
         # The margins, in percent of the page: text lying wholly inside one

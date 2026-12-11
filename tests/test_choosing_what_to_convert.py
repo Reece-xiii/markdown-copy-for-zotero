@@ -1,5 +1,8 @@
 """`mdcopy convert` with a collection, a tag, or everything, and what it says before it starts."""
 
+import os
+from unittest import mock
+
 from tests.standins import made_up_library as made_up
 from tests.support import CommandTest
 
@@ -302,7 +305,6 @@ class ConvertEverything(CommandTest):
         # A question answered yes or no ends "[y/N]" where Enter means no.
         self.assertTrue(
             asked.endswith(
-                "  To change one: mdcopy settings <name> <value>\n"
                 "\n"
                 "That is everything in Zotero: 9 files to convert.\n"
                 "Go on? [y/N] yes\n"
@@ -335,6 +337,16 @@ class ConvertEverything(CommandTest):
                 self.assertIn("Nothing was converted.", report.output)
                 self.assertEqual(self.copies(), [])
                 self.assertEqual(report.exit_code, 0, report.text)
+
+    def test_declined_with_enter_it_shows_the_settings_as_after_an_n(self):
+        report = self.mdcopy("convert", "--everything", typed="\n")
+
+        self.assertTrue(
+            report.output.endswith(
+                "Go on? [y/N] \nNothing was converted.\n\n" + self.mdcopy("settings").output
+            ),
+            report.output,
+        )
 
     def test_a_short_yes_in_any_letters_is_a_yes(self):
         for answer in ("y\n", "Y\n", "YES\n", " Yes \n"):
@@ -392,23 +404,123 @@ class ConvertEverything(CommandTest):
         self.assert_stopped_with_a_plain_message(report, "Zotero has no PDF or EPUB file.")
 
 
-class ConvertTakesOneWayOfChoosing(CommandTest):
-    def test_two_ways_of_choosing_at_once_are_refused_and_nothing_is_converted(self):
-        for arguments in (
-            ("--collection", "Coast", "--tag", "tides"),
-            ("--everything", "--tag", "tides"),
-            (made_up.ALMANAC_CITATION_KEY, "--everything"),
-            (made_up.ALMANAC_CITATION_KEY, "--collection", "Coast"),
-        ):
-            with self.subTest(arguments=arguments):
-                report = self.mdcopy("convert", *arguments, typed="yes\n")
+class ConvertTakesAnyMixOfWaysOfChoosing(CommandTest):
+    # Citation keys, --collection, --tag and --everything, in any mix; anything
+    # chosen twice counts once (the user, 11 December 2026).
 
-                # argparse's own sentence, without its block of square brackets.
-                self.assert_stopped_with_a_plain_message(
-                    report, "not allowed with", "  To see every option: mdcopy convert --help\n"
-                )
-                self.assertNotIn("usage:", report.text)
-                self.assert_zotero_was_not_asked()
+    def will_convert(self, report) -> list[str]:
+        """The names of the files listed before the run."""
+        _, _, listed = report.output.partition("Will convert: ")
+        listed, _, _ = listed.partition("\n\n")
+        return [line.strip() for line in listed.splitlines()[1:]]
+
+    def test_several_citation_keys_convert_the_files_of_each(self):
+        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, made_up.FOG_CITATION_KEY)
+
+        self.assertEqual(report.exit_code, 0, report.text)
+        self.assertEqual(
+            self.attachments_copied(), {made_up.ALMANAC_ATTACHMENT_KEY, made_up.FOG_ATTACHMENT_KEY}
+        )
+        self.assertTrue(report.output.startswith("Will convert: 2 files\n"), report.output)
+
+    def test_a_key_typed_twice_counts_once(self):
+        report = self.mdcopy(
+            "convert", made_up.ALMANAC_CITATION_KEY, made_up.ALMANAC_CITATION_KEY
+        )
+
+        self.assertTrue(report.output.startswith("Will convert: 1 file\n"), report.output)
+        self.assertEqual(len(self.engine.asked), 1)
+
+    def test_a_file_chosen_by_its_key_and_by_its_collection_is_converted_once(self):
+        # The fog book is in "Fog signals", inside "Coast / Signals".
+        report = self.mdcopy(
+            "convert", made_up.FOG_CITATION_KEY, "--collection", "Coast / Signals"
+        )
+
+        self.assertEqual(report.exit_code, 0, report.text)
+        listed = self.will_convert(report)
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(sum(made_up.FOG_ATTACHMENT_KEY in name for name in listed), 1)
+        self.assertEqual(len(self.engine.asked), len(listed))
+
+    def test_keys_a_collection_and_a_tag_together_choose_what_each_would(self):
+        apart = set()
+        for arguments in (
+            (made_up.ALMANAC_CITATION_KEY,),
+            ("--collection", "Coast / Signals"),
+            ("--tag", "tides"),
+        ):
+            self.mdcopy("convert", *arguments, "--retry-failures")
+            apart |= self.attachments_copied()
+            for copy in self.copies():
+                copy.unlink()
+        self.data_folder.joinpath("catalogue.sqlite").unlink()
+
+        report = self.mdcopy(
+            "convert",
+            made_up.ALMANAC_CITATION_KEY,
+            "--collection",
+            "Coast / Signals",
+            "--tag",
+            "tides",
+            "--retry-failures",
+        )
+
+        self.assertEqual(self.attachments_copied(), apart)
+        listed = self.will_convert(report)
+        self.assertEqual(len(listed), len(set(listed)))
+
+    def test_everything_with_anything_else_is_everything_and_asks_as_everything_does(self):
+        report = self.mdcopy("convert", made_up.ALMANAC_CITATION_KEY, "--everything", typed="\n")
+
+        self.assertIn("That is everything in Zotero: ", report.output)
+        self.assertIn("Go on? [y/N] \nNothing was converted.\n", report.output)
+        self.assertEqual(self.engine.asked, [])
+
+    def test_keys_not_found_or_with_no_file_are_each_named_and_nothing_is_converted(self):
+        report = self.mdcopy(
+            "convert",
+            made_up.ALMANAC_CITATION_KEY,
+            "typo2020",
+            made_up.FERRY_CITATION_KEY,
+            typed="\n",
+        )
+
+        self.assertEqual(
+            report.errors,
+            'No item in Zotero has the citation key "typo2020".\n'
+            f'The item "{made_up.FERRY_CITATION_KEY}" has no PDF or EPUB file.\n'
+            "Nothing was converted.\n",
+        )
+        # No list, no question.
+        self.assertEqual(report.output, "")
+        self.assertEqual(report.exit_code, 1)
+        self.assertEqual(self.engine.asked, [])
+        self.assertEqual(self.copies(), [])
+
+    def test_a_key_not_found_stops_the_run_before_the_question_of_which_collection(self):
+        report = self.mdcopy("convert", "typo2020", "--collection", "Signals", typed="1\n")
+
+        self.assertNotIn("Which one", report.output)
+        self.assertIn('No item in Zotero has the citation key "typo2020".\n', report.errors)
+
+    def test_the_log_names_everything_that_was_chosen(self):
+        self.mdcopy(
+            "convert",
+            made_up.ALMANAC_CITATION_KEY,
+            made_up.FOG_CITATION_KEY,
+            "--collection",
+            "To read",
+            "--tag",
+            "tides",
+        )
+
+        first_line = self.latest_log().read_text(encoding="utf-8").splitlines()[0]
+        self.assertIn(
+            f': convert, citation keys "{made_up.ALMANAC_CITATION_KEY}", '
+            f'"{made_up.FOG_CITATION_KEY}", collection "To read", tag "tides", and ',
+            first_line,
+        )
 
     def test_an_option_has_to_be_typed_in_full(self):
         report = self.mdcopy("convert", "--e", typed="yes\n")
@@ -420,12 +532,52 @@ class ConvertTakesOneWayOfChoosing(CommandTest):
         )
         self.assert_zotero_was_not_asked()
 
-    def test_the_help_for_convert_names_the_four_ways_of_choosing(self):
-        report = self.mdcopy("convert", "--help")
+    def test_the_help_for_convert_is_as_the_user_set_it(self):
+        # The window decides where its lines break (the user, 11 December
+        # 2026); this is a window of 120 characters.
+        with mock.patch.dict(os.environ, {"COLUMNS": "120"}):
+            report = self.mdcopy("convert", "--help")
 
         self.assertEqual(report.exit_code, 0)
-        for way in ("citation-key", "--collection", "--tag", "--everything"):
-            self.assertIn(way, report.output)
+        self.assertEqual(report.output, HELP_FOR_CONVERT)
+
+
+# `mdcopy convert --help`, word for word, in a window of 120 characters.
+HELP_FOR_CONVERT = """\
+usage: mdcopy convert [-h] [--collection NAME] [--tag TAG] [--everything] [--yes] [--retry-failures] [--redo-stale]
+                      [--redo] [--overwrite-hand-edited] [--mathematics-reading {off,on}] [--keep-pictures {off,on}]
+                      [citation-key ...]
+
+Convert the PDFs and EPUBs you choose: by citation key, collection, tag, or everything.
+
+positional arguments:
+  citation-key          one or more items, by citation key
+
+options:
+  -h, --help            show this help message and exit
+  --collection NAME     a collection and the collections inside it, by name or path ("Coast / Signals")
+  --tag TAG             everything that carries this tag, typed exactly as it is in Zotero
+  --everything          every PDF and EPUB in Zotero
+  --yes                 go on without asking
+  --retry-failures      also try again the files that failed or were skipped in an earlier run
+  --redo-stale          also convert again the Markdown copies whose file has changed in Zotero
+  --redo                convert again every Markdown copy in what you chose
+  --overwrite-hand-edited
+                        with --redo or --redo-stale: also write over the Markdown copies edited by hand
+  --mathematics-reading {off,on}
+                        mathematics reading, for this run only
+  --keep-pictures {off,on}
+                        keep pictures, for this run only
+
+examples:
+  mdcopy convert marlowe1987
+  mdcopy convert marlowe1987 nettle1999
+  mdcopy convert --collection "Coast / Signals"
+  mdcopy convert marlowe1987 --tag "to read"
+  mdcopy convert --collection "Coast / Signals" --tag "to read"
+    converts both in one run
+    an item in both is converted once
+"""
 
 
 class AnItemWithSeveralAttachments(CommandTest):

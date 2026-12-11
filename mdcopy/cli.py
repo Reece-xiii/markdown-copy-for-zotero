@@ -39,7 +39,7 @@ import sys
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Literal, Mapping, Sequence, TextIO
+from typing import Callable, Mapping, Sequence, TextIO
 
 from mdcopy import (
     __version__,
@@ -62,7 +62,6 @@ from mdcopy.engine_process import EngineBroke, EngineInItsOwnProcess
 from mdcopy.problems import Problem
 from mdcopy.run_log import RunLog
 from mdcopy.settings import (
-    ALL,
     LIBRARY_FOLDER_NOT_SET,
     OFF,
     ON,
@@ -106,36 +105,35 @@ def run(
     commands = parser.add_subparsers(dest="command", metavar="command")
     convert_command = commands.add_parser(
         "convert",
-        help="convert what you choose: one item, a collection, a tag, or everything",
+        help="convert the PDFs and EPUBs you choose: by citation key, collection, tag, or everything",
         description=(
-            "Convert the PDFs and EPUBs you choose. Choose in one way: a "
-            "citation key, a collection, a tag, or everything. Before it starts, the "
-            "command lists what it will do, shows the settings for the run and asks "
-            "whether to go on."
+            "Convert the PDFs and EPUBs you choose: by citation key, collection, tag, or "
+            "everything."
         ),
+        epilog=CONVERT_EXAMPLES,
+        formatter_class=_ExamplesAsWritten,
         allow_abbrev=False,
     )
-    # A group in which argparse accepts one at the most: giving two is
-    # answered with a message and nothing is done. Giving none is answered
-    # below, with the four ways of choosing.
-    chosen = convert_command.add_mutually_exclusive_group()
-    chosen.add_argument(
+    # The ways of choosing can be given in any mix, each at most once but the
+    # citation keys (the user, 11 December 2026). Giving none is answered
+    # below, with the ways of choosing.
+    convert_command.add_argument(
         "citation_key",
-        nargs="?",  # "?" lets it be left out when one of the other three is given
+        nargs="*",  # none, one or more
         metavar="citation-key",
-        help="one item, by its citation key",
+        help="one or more items, by citation key",
     )
-    chosen.add_argument(
+    convert_command.add_argument(
         "--collection",
         metavar="NAME",
         help='a collection and the collections inside it, by name or path ("Coast / Signals")',
     )
-    chosen.add_argument(
+    convert_command.add_argument(
         "--tag",
         metavar="TAG",
         help="everything that carries this tag, typed exactly as it is in Zotero",
     )
-    chosen.add_argument(
+    convert_command.add_argument(
         "--everything",
         action="store_true",  # it takes no value: being there is the whole message
         help="every PDF and EPUB in Zotero",
@@ -174,7 +172,7 @@ def run(
     convert_command.add_argument(
         "--keep-pictures",
         type=str.casefold,
-        choices=(OFF, ALL),
+        choices=(OFF, ON),
         help="keep pictures, for this run only",
     )
 
@@ -256,7 +254,7 @@ def run(
                 arguments.everything
                 or arguments.collection is not None
                 or arguments.tag is not None
-                or arguments.citation_key is not None
+                or arguments.citation_key
             ):
                 convert_command.exit(_TYPED_WRONGLY, WAYS_OF_CHOOSING + "\n")
     except SystemExit as stop:
@@ -274,18 +272,15 @@ def run(
         if arguments.command == "doctor":
             return doctor.doctor(engine=engine, environ=environ, stdout=stdout)
 
-        # What is left is `convert`, and exactly one of the four ways of
-        # choosing was given: argparse refuses two, and none was refused above.
-        if arguments.everything:
-            selection = Selection("everything")
-        elif arguments.collection is not None:
-            selection = Selection("collection", arguments.collection)
-        elif arguments.tag is not None:
-            selection = Selection("tag", arguments.tag)
-        else:
-            selection = Selection("citation key", arguments.citation_key)
+        # What is left is `convert`, with at least one way of choosing:
+        # none was refused above.
         return convert(
-            selection,
+            Selection(
+                citation_keys=tuple(arguments.citation_key),
+                collection=arguments.collection,
+                tag=arguments.tag,
+                everything=arguments.everything,
+            ),
             Options(
                 retry_failures=arguments.retry_failures,
                 redo_stale=arguments.redo_stale,
@@ -335,12 +330,41 @@ class _Parser(argparse.ArgumentParser):
         self.exit(_TYPED_WRONGLY, f"{self.prog}: {message}\n{where}\n")
 
 
+class _ExamplesAsWritten(argparse.HelpFormatter):
+    """argparse's help, but a text of several lines (the examples) keeps its lines as written.
+
+    A text of one line, the description, is broken to fit the window as usual.
+    """
+
+    def _fill_text(self, text, width, indent):
+        if "\n" in text:
+            return "".join(indent + line for line in text.splitlines(keepends=True))
+        return super()._fill_text(text, width, indent)
+
+
+# The examples under `mdcopy convert --help` (the user, 11 December 2026).
+CONVERT_EXAMPLES = (
+    "examples:\n"
+    "  mdcopy convert marlowe1987\n"
+    "  mdcopy convert marlowe1987 nettle1999\n"
+    '  mdcopy convert --collection "Coast / Signals"\n'
+    '  mdcopy convert marlowe1987 --tag "to read"\n'
+    '  mdcopy convert --collection "Coast / Signals" --tag "to read"\n'
+    "    converts both in one run\n"
+    "    an item in both is converted once"
+)
+
+# What `mdcopy convert` with nothing after it is told (the user, 11 December 2026).
 WAYS_OF_CHOOSING = (
-    "Say what to convert, in one of four ways:\n"
+    "Say what to convert:\n"
     "  mdcopy convert <citation-key>\n"
     '  mdcopy convert --collection "<name>"\n'
     '  mdcopy convert --tag "<tag>"\n'
-    "  mdcopy convert --everything\n" + what_to_do("see every option", "mdcopy convert --help")
+    "  mdcopy convert --everything\n"
+    '  mdcopy convert <citation-key> --collection "<name>" --tag "<tag>"\n'
+    "    converts all of these in one run\n"
+    "    an item chosen twice is converted once\n"
+    + what_to_do("see every option", "mdcopy convert --help")
 )
 
 
@@ -388,10 +412,27 @@ class _InParts(io.TextIOBase):
 
 @dataclass(frozen=True)
 class Selection:
-    """What the user chose to convert: the way of choosing, and what was typed for it."""
+    """What the user chose to convert: any mix of citation keys, a collection, a tag and everything."""
 
-    way: Literal["citation key", "collection", "tag", "everything"]
-    typed: str = ""  # the citation key, the collection's name or the tag; nothing for everything
+    citation_keys: tuple[str, ...] = ()
+    collection: str | None = None  # its name or path, as typed
+    tag: str | None = None
+    everything: bool = False
+
+    @property
+    def in_words(self) -> str:
+        """What was chosen, for the log: 'citation keys "a", "b", collection "To read"'."""
+        parts = []
+        if self.citation_keys:
+            keys = ", ".join(f'"{key}"' for key in self.citation_keys)
+            parts.append(f"citation key {keys}" if len(self.citation_keys) == 1 else f"citation keys {keys}")
+        if self.collection is not None:
+            parts.append(f'collection "{self.collection}"')
+        if self.tag is not None:
+            parts.append(f'tag "{self.tag}"')
+        if self.everything:
+            parts.append("everything")
+        return ", ".join(parts)
 
 
 @dataclass(frozen=True)
@@ -414,16 +455,16 @@ class Options:
             words
             for given, words in (
                 (self.retry_failures, "retry failures"),
-                (self.redo_stale, "convert the stale copies again"),
-                (self.redo, "convert every copy again"),
-                (self.overwrite_hand_edited, "overwrite hand-edited copies"),
+                (self.redo_stale, "convert the stale Markdown copies again"),
+                (self.redo, "convert every Markdown copy again"),
+                (self.overwrite_hand_edited, "overwrite hand-edited Markdown copies"),
                 (
                     self.mathematics_reading is not None,
                     f"mathematics reading {ON if self.mathematics_reading else OFF} for this run",
                 ),
                 (
                     self.keep_pictures is not None,
-                    f"keep pictures {ALL if self.keep_pictures else OFF} for this run",
+                    f"keep pictures {ON if self.keep_pictures else OFF} for this run",
                 ),
                 (self.yes, "go on without the question"),
             )
@@ -433,7 +474,7 @@ class Options:
 
 
 def _true_unless_off(typed: str | None) -> bool | None:
-    """An option's value as typed ("on" or "all" is true, "off" false); None if it was not given."""
+    """An option's value as typed ("on" is true, "off" false); None if it was not given."""
     return None if typed is None else typed != OFF
 
 
@@ -465,17 +506,28 @@ def convert(
     today: datetime.date,
     clock: stalls.Clock,
 ) -> int:
-    # The spaces around what was typed do not count, and nothing typed is refused.
-    selection = Selection(selection.way, selection.typed.strip())
-    if selection.way != "everything" and not selection.typed:
-        raise Problem(HOW_TO_GIVE[selection.way])
+    # The spaces around what was typed do not count, and nothing typed is
+    # refused. A key typed twice counts once.
+    keys = tuple(key.strip() for key in selection.citation_keys)
+    selection = Selection(
+        citation_keys=tuple(dict.fromkeys(keys)),
+        collection=None if selection.collection is None else selection.collection.strip(),
+        tag=None if selection.tag is None else selection.tag.strip(),
+        everything=selection.everything,
+    )
+    for way, typed in (
+        *(("citation key", key) for key in keys),
+        ("collection", selection.collection),
+        ("tag", selection.tag),
+    ):
+        if typed == "":
+            raise Problem(HOW_TO_GIVE[way])
 
     data_folder = tool_data_folder(environ)
     # From here on, everything the command prints goes into the log of this
     # run as well.
     log = RunLog(data_folder)
-    chosen = selection.way + (f' "{selection.typed}"' if selection.typed else "")
-    log.write(f"mdcopy {__version__}: convert, {chosen}{options.in_words}")
+    log.write(f"mdcopy {__version__}: convert, {selection.in_words}{options.in_words}")
     stdout_logged = log.also(stdout)
     in_parts = _InParts(stdout_logged)
     try:
@@ -597,8 +649,8 @@ def _convert(
             )
             # Everything can be days of work, so it is never started by a
             # slip of the hand: Enter alone then means no.
-            everything = selection.way == "everything"
-            if not options.yes and not _the_user_says_yes(
+            everything = selection.everything
+            go_on = options.yes or _the_user_says_yes(
                 f"That is everything in Zotero: {_files(len(plan.to_convert))} to convert."
                 if everything
                 else "",
@@ -607,8 +659,15 @@ def _convert(
                 can_ask=can_ask,
                 stdin=stdin,
                 stdout=stdout,
-            ):
+            )
+            if go_on is not True:
                 print("Nothing was converted.", file=stdout)
+                if go_on is False:
+                    # Answered no: the settings, as `mdcopy settings` shows
+                    # them, for one to be changed before the next try (the
+                    # user, 11 December 2026).
+                    stdout.new_part()
+                    print(listing_of_the_settings(data_folder), file=stdout)
                 return 0
 
         # The engine is asked only now, as it takes a moment: the real engine
@@ -621,14 +680,14 @@ def _convert(
                 # Nobody is asked, but the run's log says why it was slow.
                 stdout.new_part()
                 print(marker_engine.WITHOUT_A_GRAPHICS_CARD, file=stdout)
-            elif not _the_user_says_yes(
+            elif _the_user_says_yes(
                 marker_engine.WITHOUT_A_GRAPHICS_CARD,
                 GO_ON_WITHOUT_A_GRAPHICS_CARD,
                 enter_means_yes=False,
                 can_ask=can_ask,
                 stdin=stdin,
                 stdout=stdout,
-            ):
+            ) is not True:
                 print("Nothing was converted.", file=stdout)
                 return 0
 
@@ -673,40 +732,53 @@ def _convert(
 def _attachments_chosen(
     selection: Selection, zotero: ZoteroReader, *, stdin: TextIO, stdout: _InParts
 ) -> list[Attachment] | None:
-    """The attachments the selection stands for. None means that the user chose nothing after all."""
-    if selection.way == "collection":
-        collection = _collection_chosen(selection.typed, zotero, stdin=stdin, stdout=stdout)
+    """The attachments the selection stands for, each once. None means that the user chose nothing after all.
+
+    The citation keys are looked up first. A key that no item has, or whose
+    item has no PDF or EPUB, is named, each on a line of its own, and the run
+    stops there, before any other question (the user, 11 December 2026).
+    """
+    chosen: list[Attachment] = []
+    not_there = []
+    for key in selection.citation_keys:
+        item = zotero.item_with_citation_key(key)
+        if item is None:
+            not_there.append(f'No item in Zotero has the citation key "{key}".')
+            continue
+        attachments = zotero.attachments_of(item)
+        if not attachments:
+            not_there.append(f'The item "{key}" has no PDF or EPUB file.')
+        chosen += attachments
+    if not_there:
+        raise Problem("\n".join([*not_there, "Nothing was converted."]))
+
+    if selection.collection is not None:
+        collection = _collection_chosen(selection.collection, zotero, stdin=stdin, stdout=stdout)
         if collection is None:
             return None
         attachments = zotero.attachments_in(collection)
         if not attachments:
             raise Problem(f'The collection "{collection.path}" holds no PDF or EPUB file.')
-        return attachments
+        chosen += attachments
 
-    if selection.way == "tag":
-        attachments = zotero.attachments_with_tag(selection.typed)
+    if selection.tag is not None:
+        attachments = zotero.attachments_with_tag(selection.tag)
         if not attachments:
             raise Problem(
-                f'Nothing with a PDF or EPUB in Zotero carries the tag "{selection.typed}".\n'
+                f'Nothing with a PDF or EPUB in Zotero carries the tag "{selection.tag}".\n'
                 "  A tag is typed exactly as it is in Zotero, capital letters included."
             )
-        return attachments
+        chosen += attachments
 
-    if selection.way == "everything":
+    if selection.everything:
         print(READING_THE_WHOLE_LIBRARY, file=stdout, flush=True)
         attachments = zotero.every_attachment()
         if not attachments:
             raise Problem("Zotero has no PDF or EPUB file.")
-        return attachments
+        chosen += attachments
 
-    # What is left is a citation key.
-    item = zotero.item_with_citation_key(selection.typed)
-    if item is None:
-        raise Problem(f'No item in Zotero has the citation key "{selection.typed}".')
-    attachments = zotero.attachments_of(item)
-    if not attachments:
-        raise Problem(f'The item "{selection.typed}" has no PDF or EPUB file.')
-    return attachments
+    # A file chosen in two ways is converted once.
+    return list({attachment.key: attachment for attachment in chosen}.values())
 
 
 # Zotero took 33 seconds over a library of 13,000 entries. Without a word the
@@ -770,8 +842,13 @@ def _the_user_says_yes(
     can_ask: bool,
     stdin: TextIO,
     stdout: _InParts,
-) -> bool:
+) -> bool | None:
     """Ask whether to go on, after what the user should know first, if anything.
+
+    True is yes and False is no. None means that nobody answered: the window
+    was closed at the question. That is no yes either, whatever Enter means.
+    An answer that is neither yes nor no is told so, and the question is put
+    again: nothing is started on a guess (the user, 11 December 2026).
 
     Where it cannot be asked the command stops, and says how to run it
     without the question. It says no more than that: why a question cannot
@@ -783,16 +860,16 @@ def _the_user_says_yes(
     stdout.new_part()
     if what_to_know:
         print(what_to_know, file=stdout)
-    answer = _answer_to(
-        wording.yes_or_no(question, enter_means_yes=enter_means_yes), stdin=stdin, stdout=stdout
-    )
-    # Nobody pressed Enter: the window was closed at the question. That is
-    # no yes, whatever Enter means. And an answer that is neither yes nor no
-    # is no: nothing is started on a guess.
-    return (
-        answer is not None
-        and wording.answer_to_yes_or_no(answer, enter_means_yes=enter_means_yes) is True
-    )
+    while True:
+        answer = _answer_to(
+            wording.yes_or_no(question, enter_means_yes=enter_means_yes), stdin=stdin, stdout=stdout
+        )
+        if answer is None:
+            return None
+        meant = wording.answer_to_yes_or_no(answer, enter_means_yes=enter_means_yes)
+        if meant is not None:
+            return meant
+        print(wording.ANSWER_Y_OR_N, file=stdout)
 
 
 THE_QUESTION_CANNOT_BE_ASKED = "Nothing was converted.\n" + what_to_do(
@@ -1040,7 +1117,7 @@ def _settings_for_this_run(
 
     keep_pictures = (
         "keep_pictures",
-        marked(ALL if reading.keep_pictures else OFF, options.keep_pictures),
+        marked(ON if reading.keep_pictures else OFF, options.keep_pictures),
     )
     if not a_pdf:
         return [keep_pictures]
@@ -1078,7 +1155,6 @@ def _say_how_the_copies_will_be_made(
     name_column = max(len(name) for name, _ in settings_for_this_run) + 3
     for name, value in settings_for_this_run:
         print(f"  {name:<{name_column}}{value}", file=stdout)
-    print(what_to_do("change one", "mdcopy settings <name> <value>"), file=stdout)
 
 
 def _named_with_its_reason(one: Planned) -> str:
